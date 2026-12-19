@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Skies — Mail Run</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='38' fill='none' stroke='%23ffb84d' stroke-width='10'/%3E%3Ccircle cx='50' cy='50' r='13' fill='%23c0392b'/%3E%3C/svg%3E">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #0b1d33; }
+  body { font-family: Georgia, 'Times New Roman', serif; color: #fff7e6; }
+  #wrap { position: fixed; inset: 0; }
+  canvas#sky { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .panel {
+    position: absolute; background: rgba(8, 24, 42, .72);
+    border: 1px solid rgba(255, 205, 120, .55); border-radius: 14px;
+    box-shadow: 0 10px 34px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.14);
+    backdrop-filter: blur(3px);
+  }
+  #hudTop { top: 14px; left: 14px; padding: 10px 14px; min-width: 250px; }
+  #hudTop .route { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: #ffd98a; }
+  #hudTop .mission { font-size: 21px; font-weight: bold; margin-top: 2px; }
+  #hudTop .sub { font-size: 13.5px; color: #d9ecff; margin-top: 3px; line-height: 1.35; }
+  #gauges { top: 14px; right: 14px; padding: 10px 12px; display: flex; gap: 14px; text-align: center; }
+  .gauge { min-width: 74px; }
+  .gauge .lab { font-size: 10.5px; letter-spacing: .18em; color: #ffd98a; text-transform: uppercase; }
+  .gauge .val { font-family: 'Courier New', monospace; font-size: 27px; font-weight: bold; line-height: 1.12; color: #ffffff; text-shadow: 0 0 12px rgba(120,220,255,.75); }
+  .gauge .unit { font-size: 11px; color: #bcd9f5; }
+  #bars { left: 14px; bottom: 14px; padding: 11px 14px; width: 270px; }
+  .barRow { display: grid; grid-template-columns: 64px 1fr 38px; align-items: center; gap: 8px; margin: 5px 0; font-size: 12px; letter-spacing: .08em; }
+  .bar { height: 11px; border-radius: 6px; background: rgba(255,255,255,.16); overflow: hidden; border: 1px solid rgba(255,255,255,.25); }
+  .fill { height: 100%; border-radius: 6px; transition: width .15s linear; }
+  #fuelFill { background: linear-gradient(90deg,#ff9d45,#ffd166); }
+  #hullFill { background: linear-gradient(90deg,#37d99a,#a7f3d0); }
+  #thrFill { background: linear-gradient(90deg,#38bdf8,#bae6fd); }
+  #compass { right: 14px; bottom: 14px; padding: 9px 13px; text-align: center; }
+  #compass .strip { font-family: 'Courier New', monospace; font-size: 15px; letter-spacing: 2px; color: #d9ecff; white-space: nowrap; }
+  #compass .strip b { color: #ffd166; }
+  #compass .target { font-size: 13px; color: #ffd98a; margin-top: 3px; }
+  #toast {
+    position: absolute; left: 50%; top: 17%; transform: translateX(-50%);
+    font-size: 30px; font-weight: bold; letter-spacing: .04em; color: #fff3cf;
+    text-shadow: 0 2px 18px rgba(0,0,0,.65), 0 0 26px rgba(255,190,80,.55);
+    opacity: 0; transition: opacity .25s; pointer-events: none; text-align: center; white-space: nowrap;
+  }
+  #overlay {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at 50% 38%, rgba(10,30,55,.18), rgba(4,14,28,.66) 78%);
+  }
+  #card { max-width: 680px; width: min(92vw, 680px); padding: 30px 38px 26px; text-align: center; }
+  #card .kicker { letter-spacing: .32em; font-size: 12px; color: #ffd98a; text-transform: uppercase; }
+  #card h1 { font-size: 54px; line-height: 1.02; margin: 8px 0 4px; color: #fff7e6; text-shadow: 0 3px 24px rgba(0,0,0,.55); }
+  #card h2 { font-size: 21px; font-weight: normal; font-style: italic; color: #ffe3a3; }
+  #card p { margin: 13px auto 0; font-size: 16px; line-height: 1.5; color: #eaf4ff; max-width: 560px; }
+  #card .keys { margin: 16px auto 2px; display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; font-size: 13px; }
+  .key { border: 1px solid rgba(255,217,138,.6); border-bottom-width: 3px; border-radius: 7px; padding: 4px 9px; background: rgba(255,255,255,.08); font-family: 'Courier New', monospace; }
+  .btnRow { margin-top: 20px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  button {
+    font-family: inherit; font-size: 17px; font-weight: bold; cursor: pointer;
+    color: #2a1a05; background: linear-gradient(180deg,#ffe1a1,#ffb84d);
+    border: 1px solid #ffe9bd; border-radius: 999px; padding: 11px 26px;
+    box-shadow: 0 6px 22px rgba(255,170,60,.35);
+  }
+  button:hover { filter: brightness(1.07); }
+  button.ghost { background: rgba(255,255,255,.1); color: #fff7e6; border-color: rgba(255,217,138,.65); box-shadow: none; }
+  button.sel { outline: 3px solid #7dd3fc; }
+  #helpBar {
+    position: absolute; left: 50%; bottom: 13px; transform: translateX(-50%);
+    font-size: 12.5px; color: rgba(234,244,255,.92); background: rgba(8,24,42,.55);
+    padding: 6px 14px; border-radius: 999px; white-space: nowrap;
+  }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="sky" width="1280" height="720"></canvas>
+
+  <div id="hudTop" class="panel hidden">
+    <div class="route" id="routeLab">Dawn Mail Route · Sortie 1 of 3</div>
+    <div class="mission" id="missionLab">Thread the lantern rings</div>
+    <div class="sub" id="subLab">Follow the golden arrow. Rings refill a little fuel.</div>
+  </div>
+
+  <div id="gauges" class="panel hidden">
+    <div class="gauge"><div class="lab">Altitude</div><div class="val" id="gAlt">820</div><div class="unit">feet</div></div>
+    <div class="gauge"><div class="lab">Airspeed</div><div class="val" id="gSpd">96</div><div class="unit">knots</div></div>
+    <div class="gauge"><div class="lab">Heading</div><div class="val" id="gHdg">042°</div><div class="unit" id="gHdgCard">NE</div></div>
+    <div class="gauge"><div class="lab">Score</div><div class="val" id="gScore">0</div><div class="unit" id="gTime">0:00</div></div>
+  </div>
+
+  <div id="bars" class="panel hidden">
+    <div class="barRow"><span>FUEL</span><div class="bar"><div class="fill" id="fuelFill" style="width:80%"></div></div><span id="fuelNum">80</span></div>
+    <div class="barRow"><span>HULL</span><div class="bar"><div class="fill" id="hullFill" style="width:100%"></div></div><span id="hullNum">100</span></div>
+    <div class="barRow"><span>THROTTLE</span><div class="bar"><div class="fill" id="thrFill" style="width:55%"></div></div><span id="thrNum">55%</span></div>
+  </div>
+
+  <div id="compass" class="panel hidden">
+    <div class="strip" id="compassStrip">N · NE · E · SE · S</div>
+    <div class="target" id="targetLab">◆ Ring 1 · 1.2 km</div>
+  </div>
+
+  <div id="toast"></div>
+  <div id="helpBar" class="hidden">← → bank &nbsp;·&nbsp; ↑ ↓ climb / dive &nbsp;·&nbsp; W / S throttle &nbsp;·&nbsp; mouse steers &nbsp;·&nbsp; Space flare &nbsp;·&nbsp; P pause · M mute</div>
+
+  <div id="overlay">
+    <div id="card" class="panel">
+      <div class="kicker" id="cardKicker">The dawn mail route</div>
+      <h1 id="cardTitle">Lantern Skies</h1>
+      <h2 id="cardSub">— Mail Run —</h2>
+      <p id="cardBody">Fly the little red mail plane over a waking archipelago. Thread the
+        lantern rings, drop mail sacks on the island docks, then bring her home and
+        grease the landing on the home strip — before the fuel gauge runs dry.</p>
+      <div class="keys" id="cardKeys">
+        <span class="key">← → bank</span><span class="key">↑ climb</span><span class="key">↓ dive</span>
+        <span class="key">W / S throttle</span><span class="key">mouse steer</span>
+        <span class="key">Space flare</span><span class="key">P pause</span>
+      </div>
+      <div class="btnRow" id="diffRow">
+        <button class="ghost" data-diff="calm">Calm morning</button>
+        <button class="ghost sel" data-diff="breeze">Sea breeze</button>
+        <button class="ghost" data-diff="gale">Gale run</button>
+      </div>
+      <div class="btnRow">
+        <button id="startBtn">✈ &nbsp;Take off</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script type="module" src="src/game.js"></script>
+</body>
+</html>
